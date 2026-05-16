@@ -1,0 +1,447 @@
+
+<link
+  rel="stylesheet"
+  href="{{ url_for('static', filename='dashboard.css') }}"
+>
+<div class="dash">
+
+<!-- HEADER -->
+<div class="hdr">
+  <div class="hdr-left">
+    <p>Customer Intelligence</p>
+    <h1>Sentiment Dashboard</h1>
+  </div>
+  <div style="display:flex;gap:10px;align-items:center;">
+    <div class="hdr-badge" id="hdr-count">◈ 16 reviews analysed</div>
+  </div>
+</div>
+
+<!-- CONTROLS -->
+<div class="controls">
+  <select class="ctrl-select" id="sel-phone" onchange="applyFilters()">
+    <option value="All">All Phones</option>
+  </select>
+  <select class="ctrl-select" id="sel-sent" onchange="applyFilters()">
+    <option value="All">All Sentiments</option>
+    <option value="POSITIVE">Positive</option>
+    <option value="NEGATIVE">Negative</option>
+    <option value="NEUTRAL">Neutral</option>
+  </select>
+  <select class="ctrl-select" id="sel-cat" onchange="applyFilters()">
+    <option value="All">All Categories</option>
+  </select>
+  <input class="ctrl-input" id="search-q" placeholder="Search reviews..." oninput="applyFilters()" />
+  <button class="ctrl-btn" onclick="resetFilters()">Reset</button>
+  <button class="ctrl-btn" id="export-btn" onclick="exportCSV()"><i class="ti ti-download" aria-hidden="true"></i> Export</button>
+  <input
+  type="file"
+  id="json-upload"
+  accept=".json"
+  hidden
+  onchange="uploadJSON(event)"
+>
+
+<button
+  class="ctrl-btn"
+  onclick="document.getElementById('json-upload').click()"
+>
+  Import JSON
+</button>
+</div>
+
+<!-- METRICS -->
+<div class="metrics" id="metrics-grid">
+  <div class="metric"><div class="metric-bar tot"></div><div class="metric-lbl">Total Reviews</div><div class="metric-val" id="m-total">0</div><div class="metric-sub">full dataset</div></div>
+  <div class="metric"><div class="metric-bar pos"></div><div class="metric-lbl">Positive</div><div class="metric-val" id="m-pos">0</div><div class="metric-sub up" id="m-pos-pct">▲ 0%</div></div>
+  <div class="metric"><div class="metric-bar neg"></div><div class="metric-lbl">Negative</div><div class="metric-val" id="m-neg">0</div><div class="metric-sub dn" id="m-neg-pct">▼ 0%</div></div>
+  <div class="metric"><div class="metric-bar neu"></div><div class="metric-lbl">Net Satisfaction</div><div class="metric-val" id="m-sat">0</div><div class="metric-sub" id="m-sat-lbl">NPS-style</div></div>
+</div>
+
+<!-- AI INSIGHT PANEL -->
+<div class="ai-panel">
+
+  <div class="ai-top">
+    <div class="ai-title"><i class="ti ti-sparkles" aria-hidden="true"></i> AI Insight Engine</div>
+    
+   
+  </div>
+    <div class="ai-search-box">
+  <input
+    type="text"
+    id="ai-search-input"
+    placeholder="Ask AI anything about the reviews..."
+    onkeydown="handleAISearch(event)"
+  >
+
+  <button onclick="customAISearch()">
+    Ask AI
+  </button>
+</div>
+  <div class="ai-body" id="ai-body">Click "Generate Summary" to get AI-powered analysis of the current reviews.</div>
+  <div class="ai-chips" id="ai-chips">
+    <span class="ai-chip" onclick="askChip('What are the main complaints?')">Main complaints ↗</span>
+    <span class="ai-chip" onclick="askChip('What do customers love most?')">Top praise ↗</span>
+    <span class="ai-chip" onclick="askChip('Summarize key product differences between phones')">Phone comparison ↗</span>
+    <span class="ai-chip" onclick="askChip('What improvements should be made?')">Improvement ideas ↗</span>
+     <button class="ai-btn" onclick="runAI()"><span id="ai-btn-txt">Generate Summary</span></button>
+  </div>
+</div>
+
+<!-- ROW 1: DONUT + BAR -->
+<div class="sec">Distribution Overview</div>
+<div class="row row-13" style="margin-bottom:1.4rem;">
+  <div class="card">
+    <div class="card-title">Sentiment Share by Phone</div>
+    <div class="card-desc">Distribution per device</div>
+    <div class="donut-row" id="donut-row"></div>
+  </div>
+  <div class="card">
+    <div class="card-title">Sentiment by Phone</div>
+    <div class="card-desc">Grouped count comparison</div>
+    <div class="ch-wrap chart-center" style="height:220px;"><canvas id="barChart" role="img" aria-label="Grouped bar chart of positive, negative, and neutral reviews per phone model">Loading chart...</canvas></div>
+  </div>
+</div>
+
+<!-- ROW 2: VIOLIN + KEYWORDS -->
+<div class="sec">Confidence & Language Insights</div>
+<div class="row row-2" style="margin-bottom:1.4rem;">
+  <div class="card">
+    <div class="card-title">Confidence Score Distribution</div>
+    <div class="card-desc">Model confidence per sentiment class</div>
+    <div class="ch-wrap chart-center" style="height:200px;"><canvas id="violinChart" role="img" aria-label="Horizontal bar chart showing confidence score distribution by sentiment">Loading...</canvas></div>
+  </div>
+  <div class="card">
+    <div class="card-title">Top Keywords</div>
+    <div class="card-desc">Positive vs negative word frequency</div>
+    <div class="ch-wrap chart-center" style="height:200px;"><canvas id="kwChart" role="img" aria-label="Horizontal bar chart showing top keywords in positive and negative reviews">Loading...</canvas></div>
+  </div>
+</div>
+
+<!-- ROW 3: SCORE BREAKDOWN + PHONE RADAR -->
+<div class="sec">Per-Phone Analytics</div>
+<div class="row row-2" style="margin-bottom:1.4rem;">
+  <div class="card">
+    <div class="card-title">Avg. Confidence by Phone</div>
+    <div class="card-desc">Mean model score per device</div>
+    <div id="score-bars" style="margin-top:8px;"></div>
+  </div>
+  <div class="card">
+    <div class="card-title">Sentiment Trend by Category</div>
+    <div class="card-desc">Category breakdown across reviews</div>
+    <div class="ch-wrap" style="height:200px;"><canvas id="catChart" role="img" aria-label="Stacked bar chart of sentiment counts per category">Loading...</canvas></div>
+  </div>
+</div>
+<div class="card">
+
+  <div class="card-title">
+    Model Evaluation
+  </div>
+
+  <div class="score-row">
+
+    <div class="score-name">
+      Accuracy
+    </div>
+
+    <div class="score-bar-bg">
+
+      <div
+        class="score-bar-fill"
+        id="acc-bar"
+        style="background:#2dd4a0;"
+      ></div>
+
+    </div>
+
+    <div
+      class="score-pct"
+      id="acc-text"
+    >
+      0%
+    </div>
+
+  </div>
+
+  <div class="score-row">
+
+    <div class="score-name">
+      Precision
+    </div>
+
+    <div class="score-bar-bg">
+
+      <div
+        class="score-bar-fill"
+        id="precision-bar"
+        style="background:#5b8ef0;"
+      ></div>
+
+    </div>
+
+    <div
+      class="score-pct"
+      id="precision-text"
+    >
+      0%
+    </div>
+
+  </div>
+
+  <div class="score-row">
+
+    <div class="score-name">
+      Recall
+    </div>
+
+    <div class="score-bar-bg">
+
+      <div
+        class="score-bar-fill"
+        id="recall-bar"
+        style="background:#f5b942;"
+      ></div>
+
+    </div>
+
+    <div
+      class="score-pct"
+      id="recall-text"
+    >
+      0%
+    </div>
+
+  </div>
+
+  <div class="score-row">
+
+    <div class="score-name">
+      F1 Score
+    </div>
+
+    <div class="score-bar-bg">
+
+      <div
+        class="score-bar-fill"
+        id="f1-bar"
+        style="background:#f0506e;"
+      ></div>
+
+    </div>
+
+    <div
+      class="score-pct"
+      id="f1-text"
+    >
+      0%
+    </div>
+
+  </div>
+
+</div>
+<!-- REVIEW EXPLORER TABS -->
+<div class="sec">Review Explorer</div>
+<div class="tabs" id="view-tabs">
+  <button class="tab active" onclick="switchTab('cards',this)">Cards</button>
+  <button class="tab" onclick="switchTab('table',this)">Table</button>
+</div>
+
+<!-- CARDS VIEW -->
+<div id="view-cards">
+ <div class="card">
+
+  <div
+    style="
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      margin-bottom:16px;
+      gap:10px;
+      flex-wrap:wrap;
+    "
+  >
+
+    <input
+      id="review-search"
+      class="ctrl-input"
+      placeholder="Search reviews..."
+      oninput="renderReviewFeed()"
+      style="max-width:400px;"
+    >
+
+    <select
+      id="review-limit"
+      class="ctrl-select"
+      onchange="renderReviewFeed()"
+    >
+      <option value="5">5 Reviews</option>
+      <option value="10" selected>10 Reviews</option>
+      <option value="20">20 Reviews</option>
+      <option value="50">50 Reviews</option>
+    </select>
+
+  </div>
+
+  <div id="review-feed"></div>
+
+  <div
+    style="
+      display:flex;
+      justify-content:center;
+      gap:10px;
+      margin-top:20px;
+    "
+  >
+
+    <button
+      class="ctrl-btn"
+      onclick="prevPage()"
+    >
+      Previous
+    </button>
+
+    <span
+      id="page-indicator"
+      style="
+        color:var(--muted);
+        font-size:0.8rem;
+        padding-top:7px;
+      "
+    ></span>
+
+    <button
+      class="ctrl-btn"
+      onclick="nextPage()"
+    >
+      Next
+    </button>
+
+  </div>
+
+</div>
+</div>
+
+<div id="view-table" style="display:none;">
+
+  <div class="card">
+
+    <!-- TABLE TOP BAR -->
+    <div
+      style="
+        display:flex;
+        justify-content:space-between;
+        align-items:center;
+        margin-bottom:18px;
+        gap:12px;
+        flex-wrap:wrap;
+      "
+    >
+
+      <input
+        id="table-search"
+        class="ctrl-input"
+        placeholder="Search inside table..."
+        oninput="updateTable()"
+        style="max-width:340px;"
+      >
+
+      <div
+        style="
+          display:flex;
+          gap:10px;
+          align-items:center;
+        "
+      >
+
+        <select
+          id="table-limit"
+          class="ctrl-select"
+          onchange="updateTable()"
+        >
+          <option value="10">10 rows</option>
+          <option value="20" selected>20 rows</option>
+          <option value="50">50 rows</option>
+        </select>
+
+      </div>
+
+    </div>
+
+    <!-- TABLE -->
+    <div class="tbl-wrap modern-table">
+
+      <table>
+
+        <thead>
+          <tr>
+            <th>Review</th>
+            <th>Phone</th>
+            <th>Sentiment</th>
+            <th>Category</th>
+            <th>Confidence</th>
+          </tr>
+        </thead>
+
+        <tbody id="tbl-body"></tbody>
+
+      </table>
+
+    </div>
+
+    <!-- FOOTER -->
+    <div
+      style="
+        display:flex;
+        justify-content:space-between;
+        align-items:center;
+        margin-top:16px;
+        flex-wrap:wrap;
+        gap:10px;
+      "
+    >
+
+      <p
+        id="tbl-count"
+        style="
+          font-size:0.72rem;
+          color:var(--muted);
+        "
+      ></p>
+
+      <div class="table-pagination">
+
+        <button
+          class="ctrl-btn"
+          onclick="prevPage()"
+        >
+          Previous
+        </button>
+
+        <span
+          id="table-page"
+          style="
+            color:var(--muted);
+            font-size:0.75rem;
+          "
+        ></span>
+
+        <button
+          class="ctrl-btn"
+          onclick="nextPage()"
+        >
+          Next
+        </button>
+
+      </div>
+
+    </div>
+
+  </div>
+
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+
+<script
+  src="{{ url_for('static', filename='dashboard.js') }}"
+></script>
+
+</div>
